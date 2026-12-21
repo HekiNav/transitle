@@ -1,10 +1,211 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-:root {
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-BoldItalic.woff2') format('woff2');
+  font-weight: bold;
+  font-style: italic;
 }
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-MediumItalic.woff2') format('woff2');
+  font-weight: 500;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-LightItalic.woff2') format('woff2');
+  font-weight: 300;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-XLight.woff2') format('woff2');
+  font-weight: 200;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-BlackItalic.woff2') format('woff2');
+  font-weight: 900;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-BookItalic.woff2') format('woff2');
+  font-weight: normal;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-Bold.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-ThinItalic.woff2') format('woff2');
+  font-weight: 100;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow Ultra';
+  src: url('/font/GothamXNarrow-Ultra.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-Thin.woff2') format('woff2');
+  font-weight: 100;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow Ultra';
+  src: url('/font/GothamXNarrow-UltraItalic.woff2') format('woff2');
+  font-weight: normal;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-Book.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham XNarrow';
+  src: url('/font/GothamXNarrow-XLightItalic.woff2') format('woff2');
+  font-weight: 200;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-BoldItalic.woff2') format('woff2');
+  font-weight: bold;
+  font-style: italic;
+}
+
+
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+}
+
+
+
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-BookItalic.woff2') format('woff2');
+  font-weight: normal;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-Book.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-LightItalic.woff2') format('woff2');
+  font-weight: 300;
+  font-style: italic;
+}
+
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-Bold.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+}
+
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Gotham Rounded';
+  src: url('/font/GothamRnd-MediumItalic.woff2') format('woff2');
+  font-weight: 500;
+  font-style: italic;
+}
+
+
+
+
+@theme {
+  --font-round: "gothamRounded";
+  --font-narrow: "gothamXNarrow";
+  --color-blue: #007AC9;
+  --color-pink: #F092CD;
+  --color-green: #00985F;
+  --color-purple: #8C4799;
+  --color-orange: #FF6319;
+  --color-cyan: #00B9E4;
+  --color-lime: #64BE1E;
+  --color-turqoise: #007E79;
+  --color-lightblue: #BEE4F8;
+  --color-lightpink: #F4DEEA;
+  --color-lightgreen: #D0E6BD;
+  --color-warning: #FED100;
+  --color-error: #DC0451;
+  --color-background: #E8FAFF;
+  --color-80: #333333;
+  --color-40: #666666;
+  --color-30: #888888;
+  --color-10: #DDDDDC;
+  --color-5: #f8fafc;
+  --color-white: #fff;
+}
+
+:root {}
 
 body {
   margin: 0;
+  font-family: "Gotham Rounded";
 }
