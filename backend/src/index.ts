@@ -1,12 +1,15 @@
 import express from "express"
 import * as GeoJSON from "geojson"
 import fs from "fs/promises"
+import cors from "cors"
 
 const app = express()
 const port = 3030
 
 const osmData: GeoJSON.FeatureCollection = JSON.parse((await fs.readFile("./poi.geojson")).toString())
 if (!osmData) throw "No OSM Data"
+
+app.use(cors())
 
 app.get('/', (req, res) => {
   res.send('API')
