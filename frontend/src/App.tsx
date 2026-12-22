@@ -1,16 +1,45 @@
-import { Suspense, use, useEffect, useRef, useState } from 'react'
+import { Suspense, use, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import * as GeoJSON from 'geojson'
 import Map, { Layer, Source, type MapRef } from '@vis.gl/react-maplibre'
 import "maplibre-gl/dist/maplibre-gl.css"
-import { LngLatBounds, setWorkerUrl } from "maplibre-gl"
+import { GeoJSONSource, LngLat, LngLatBounds, setWorkerUrl, type LngLatLike } from "maplibre-gl"
 import center from '@turf/center'
-import type { DigitransitRoute, DigitransitStop, DigitransitTrip } from './digitransit'
+import { getNearbyStops, getRouteColor, type DigitransitRoute, type DigitransitStop, type DigitransitTrip, type WithDigitransitRoutes } from './digitransit'
+import { cachePromise } from './cache'
+import { createPortal } from 'react-dom'
 
 const API_URL = "https://transitle-api.hekinav.dev"
 
 const MAP_IMAGES: { id: string, path?: string }[] = [
   { id: "pin_origin" },
   { id: "pin_destination" },
+]
+
+const HOUR_WEIGHTS = [
+  265,
+  169,
+  32,
+  15,
+  172,
+  860,
+  1352,
+  1674,
+  1549,
+  1367,
+  1264,
+  1247,
+  1317,
+  1401,
+  1561,
+  1624,
+  1565,
+  1412,
+  1189,
+  1072,
+  961,
+  814,
+  715,
+  495,
 ]
 
 setWorkerUrl("/maplibre-gl-worker.js")
@@ -47,48 +76,65 @@ export interface StopLocation extends Location<"stop"> {
 }
 
 export interface GenericLocation extends Location<"generic"> {
-  gtfs: DigitransitRoute
 }
 
 export type AnyLocation = StopLocation | GenericLocation
 
 export interface Leg {
   start: number,
-  end: number,
+  end?: number,
 }
 export interface WalkingLeg extends Leg {
   from: AnyLocation,
-  to: AnyLocation,
+  to?: AnyLocation,
 }
 export interface TransitLeg extends Leg {
   from: StopLocation,
-  to: StopLocation,
+  to?: StopLocation,
   trip: DigitransitTrip
 }
 export type AnyLeg = WalkingLeg | TransitLeg
 
+const EMPTY: GeoJSON.FeatureCollection = { features: [], type: "FeatureCollection" }
+
 function Play() {
   const data: GeoJSON.FeatureCollection = use(pointsPromise)
   if (data.features.length != 2) return ""
+  const time = getTimeOfDay()
 
-  const legs: Leg[] = []
+  const centers = data.features.map(f => center(f.geometry).geometry.coordinates as [number, number])
+
+  const startOfToday = new Date()
+  startOfToday.setUTCHours(0, 0, 0, 0)
+
+  const [legs, setLegs] = useState<AnyLeg[]>([
+    {
+      start: startOfToday.getTime() + 24 * time.hour + 24 * 60 * time.minutes,
+      from: {
+        type: "generic",
+        lat: centers[0][1],
+        lng: centers[0][0],
+        name: data.features[0].properties?.name
+      }
+    }
+  ])
+
+  const [mapLoaded, setMapLoaded] = useState<boolean>(false)
+  const [mapData, setMapData] = useState<GeoJSON.FeatureCollection>(EMPTY)
+
+  const lastLeg = legs[legs.length - 1]
 
   const map = useRef<MapRef>(null)
 
-  useEffect(() => {
-
-  }, [data])
-
   const onload = () => {
-    const centers = data.features.map(f => center(f.geometry).geometry.coordinates as [number, number])
-    console.log(centers, new LngLatBounds(centers as never))
+
     map.current?.fitBounds(
       new LngLatBounds(centers[0], centers[0]).extend(centers[1]),
       {
         padding: 50,
         animate: true,
         duration: 2000
-      })
+      }).once("idle", () => setMapLoaded(true))
 
     const m = map.current?.getMap()
     if (!m) return
@@ -96,7 +142,10 @@ function Play() {
   }
 
   return <>
-    <h1 className='text-2xl font-medium text-80'>Find a route from <span className="text-blue">{data.features[0].properties?.name}</span> to <span className="text-blue">{data.features[1].properties?.name}</span></h1>
+    <h1 className='text-2xl font-medium text-80'>Find a route from <span className="text-blue">{data.features[0].properties?.name}</span> to <span className="text-blue">{data.features[1].properties?.name}</span> at <span className="text-blue">{time.hour}:{time.minutes.toString().padStart(2, "0")}</span></h1>
+    {mapLoaded && <Suspense fallback={"Loading"}>
+      {!lastLeg.to && lastLeg.from.type == "generic" && <NearbyStops lastLeg={lastLeg} map={map} setMapData={setMapData}></NearbyStops>}
+    </Suspense>}
     <Map
       ref={map}
       onLoad={onload}
@@ -113,14 +162,20 @@ function Play() {
         features: [
           {
             type: "Feature",
-            geometry: center(data.features[0]).geometry,
+            geometry: {
+              type: "Point",
+              coordinates: centers[0]
+            },
             properties: {
               type: "origin"
             }
           },
           {
             type: "Feature",
-            geometry: center(data.features[1]).geometry,
+            geometry: {
+              type: "Point",
+              coordinates: centers[1]
+            },
             properties: {
               type: "destination"
             }
@@ -138,7 +193,97 @@ function Play() {
           }}
         />
       </Source>
+      <Source id="thingies" type="geojson" data={mapData}>
+        <Layer type='circle'
+          filter={["==", ["get", "type"], "nearby_stop"]}
+          paint={{
+            "circle-radius": [
+              "interpolate",
+              ["exponential", 2],
+              ["zoom"],
+              10, 5,
+              18, 10
+            ],
+            "circle-color": ["get", "color"],
+          }}
+        />
+        <Layer type='circle'
+          filter={["==", ["get", "type"], "nearby_stop"]}
+          paint={{
+            "circle-radius": [
+              "interpolate",
+              ["exponential", 2],
+              ["zoom"],
+              10, 3,
+              18, 8
+            ],
+            "circle-color": "#fff",
+          }}
+        />
+      </Source>
     </Map>
+  </>
+}
+
+export interface LocationThingyProps {
+  map: RefObject<MapRef | null>,
+  setMapData: (f: GeoJSON.FeatureCollection) => void
+  lastLeg: AnyLeg
+}
+const cachedNearbyStops = cachePromise(getNearbyStops)
+
+function NearbyStops({ lastLeg, map, setMapData }: LocationThingyProps) {
+  const nearbyStops = use(cachedNearbyStops(lastLeg.from))
+
+  const [selectedStop, setSelectedStop] = useState<{ stop: WithDigitransitRoutes<DigitransitStop>, pos: { x: number, y: number } } | null>()
+
+  useEffect(() => {
+    console.log(nearbyStops.data.stopsByRadius.edges)
+    setMapData({
+      type: "FeatureCollection",
+      features: nearbyStops.data.stopsByRadius.edges.map(m => ({
+        type: "Feature",
+        properties: { ...m, type: "nearby_stop", color: getRouteColor(Math.max(...m.node.stop.routes.map(r => r.type))) },
+        geometry: {
+          type: "Point",
+          coordinates: [m.node.stop.lon, m.node.stop.lat]
+        }
+      }))
+    })
+    map.current?.flyTo({
+      center: lastLeg.from,
+      duration: 5000,
+      zoom: 13.5
+    })
+
+    map.current?.on("mousemove", (e) => {
+      const stop = nearbyStops.data.stopsByRadius.edges.map(s => s.node.stop).reduce<{ stop: WithDigitransitRoutes<DigitransitStop>, score: number } | null>((p, c) => {
+        const d = e.lngLat.distanceTo(LngLat.convert(c))
+        if (d < 50 && (p?.score || 51) > d) return { score: d, stop: c }
+        return p
+      }, null)
+      console.log(stop)
+      setSelectedStop(stop ? { stop: stop?.stop, pos: { x: e.originalEvent.clientX, y: e.originalEvent.clientY } } : null)
+    })
+
+  }, [nearbyStops])
+
+
+  return <>
+    <div>
+      <h2 className="text-xl font-medium text-blue">Current step</h2>
+      <p>Select the first stop to walk to</p>
+    </div>
+    {selectedStop && <div className='absolute z-2000 flex flex-col gap-2 font-round bg-white border-2 border-30 p-4 shadow-xl/10 rounded-xl' style={{
+      top: selectedStop.pos.y,
+      left: selectedStop.pos.x + 20
+    }}>
+      <h3 className='text-blue text-2xl font-medium'>{selectedStop.stop.name}</h3>
+      <div className='flex gap-1 text-lg'>
+        <span className='px-1 bg-10 font-narrow rounded' hidden={!selectedStop.stop.code}>{selectedStop.stop.code}</span>
+        <span className='px-1 bg-10 font-narrow rounded' hidden={!selectedStop.stop.platformCode}>pl. {selectedStop.stop.platformCode}</span>
+      </div>
+    </div>}
   </>
 }
 
@@ -146,6 +291,13 @@ const pointsPromise = getPoints()
 
 async function getPoints() {
   return (await fetch(API_URL + "/poi?count=2")).json()
+}
+
+function getTimeOfDay() {
+  const total = HOUR_WEIGHTS.reduce((p, c) => p + c, 0)
+  const random = Math.floor(Math.random() * total)
+  const hour = HOUR_WEIGHTS.reduce((p, c, i) => p.index >= 0 ? p : p.total >= random ? { index: i, total: p.total } : { index: p.index, total: p.total + c }, { index: -1, total: 0 }).index
+  return { hour: hour, minutes: Math.floor(Math.random() * 60) }
 }
 
 export default App

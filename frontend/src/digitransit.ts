@@ -32,6 +32,8 @@ export interface DigitransitTrip {
     }
 }
 
+export type WithDigitransitRoutes<T> = T & {routes: DigitransitRoute[]}
+export type WithDigitransitStops<T> = T & {routes: DigitransitStop[]}
 
 
 const nearbyStopsQuery = `
@@ -48,6 +50,14 @@ query NearbyStopsQuery($lat: Float!, $lon: Float!, $radius: Int!) {
           gtfsId
           lon
           lat
+          routes {
+            gtfsId
+            shortName
+            longName
+            mode
+            type
+            isReplacement
+          }
         }
       }
     }
@@ -62,9 +72,43 @@ export async function getNearbyStops(position: LngLatLike) {
             variables: {
                 lat: lnglat.lat,
                 lon: lnglat.lng,
-                distance: 2000
+                radius: 2000
             }
-        })
+        }),
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        }
     })
-    return await response.json() as { data: { stopsByRadius: { edges: { node: DigitransitStop }[] } } }
+    return await response.json() as { data: { stopsByRadius: { edges: { node: {stop: WithDigitransitRoutes<DigitransitStop> } }[] } } }
+}
+
+
+export function getRouteColor(type: number) {
+    switch (type) {
+        case 109:
+            return "#8C4799"
+        case 701:
+        case 704:
+        case 700:
+        case 715:
+        case 3:
+            return "#007AC9"
+        case 702:
+            return "#FF6319"
+        case 714:
+            return "#007AC9"
+        case 900:
+            return "#007E79"
+        case 0:
+            return "#00985F"
+        case 1:
+            return "#FF6319"
+        case 4:
+        case 1008:
+            return "#00B9E4"
+        default:
+            console.log("Unknown route type", type)
+            return "#666666"
+    }
 }
