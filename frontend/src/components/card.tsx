@@ -1,4 +1,4 @@
-import { HTMLProps, PropsWithChildren, ReactNode } from "react";
+import type { HTMLProps, PropsWithChildren, ReactNode } from "react";
 
 export type CardProps = PropsWithChildren & HTMLProps<HTMLDivElement> & {
     header?: ReactNode;

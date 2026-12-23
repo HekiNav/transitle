@@ -1,4 +1,4 @@
-import { HTMLProps, PropsWithChildren } from "react";
+import type { HTMLProps, PropsWithChildren } from "react";
 
 export default function Button(props: PropsWithChildren & HTMLProps<HTMLButtonElement> & {slim?: boolean, loading?: boolean}) {
     const {children, slim, type, loading, className, disabled ,...otherProps} = props

@@ -32,8 +32,25 @@ export interface DigitransitTrip {
     }
 }
 
-export type WithDigitransitRoutes<T> = T & {routes: DigitransitRoute[]}
-export type WithDigitransitStops<T> = T & {routes: DigitransitStop[]}
+export interface DigitransitStoptime {
+    arrivalDelay: number
+    scheduledDeparture: number
+    scheduledArrival: number
+    serviceDay: number
+    stopPosition: number
+    headsign: string
+    realtime: boolean
+    realtimeArrival?: number
+    realtimeDeparture?: number
+    realtimeState: "ADDED" | "CANCELED" | "MODIFIED" | "SCHEDULED" | "UPDATED"
+    trip: {
+        gtfsId: string
+        route: DigitransitRoute
+    }
+}
+
+export type WithDigitransitRoutes<T> = T & { routes: DigitransitRoute[] }
+export type WithDigitransitStops<T> = T & { routes: DigitransitStop[] }
 
 
 const nearbyStopsQuery = `
@@ -66,21 +83,75 @@ query NearbyStopsQuery($lat: Float!, $lon: Float!, $radius: Int!) {
 `
 export async function getNearbyStops(position: LngLatLike) {
     const lnglat = LngLat.convert(position)
+    return dtgql<{ stopsByRadius: { edges: { node: { stop: WithDigitransitRoutes<DigitransitStop> } }[] } }>(
+        nearbyStopsQuery,
+        {
+            lat: lnglat.lat,
+            lon: lnglat.lng,
+            radius: 2000
+        }
+    )
+}
+
+const stopDeparturesQuery = `
+query StopDepsQuery($stop: String!) {
+  stop(id: $stop) {
+    name
+    locationType
+    code
+    desc
+    platformCode
+    gtfsId
+    lon
+    lat
+    stoptimesWithoutPatterns {
+      arrivalDelay
+      scheduledDeparture
+      scheduledArrival
+      serviceDay
+      stopPosition
+      timepoint
+      headsign
+      realtime
+      realtimeArrival
+      realtimeDeparture
+      realtimeState
+      trip {
+        gtfsId
+        route {
+          gtfsId
+          shortName
+          longName
+          mode
+          type
+          isReplacement
+        }
+      }
+    }
+  }
+}
+`
+export async function getStopDepartures(stop: string) {
+    return dtgql<{ stop: DigitransitStop & { stoptimesWithoutPatterns: DigitransitStoptime[] } }>(
+        stopDeparturesQuery,
+        {
+            stop
+        }
+    )
+}
+
+export async function dtgql<T>(query: string, variables: Record<string, any>) {
     const response = await fetch(DIGITRANSIT_URL, {
         body: JSON.stringify({
-            query: nearbyStopsQuery,
-            variables: {
-                lat: lnglat.lat,
-                lon: lnglat.lng,
-                radius: 2000
-            }
+            query,
+            variables
         }),
         method: "POST",
         headers: {
             "Content-Type": "application/json"
         }
     })
-    return await response.json() as { data: { stopsByRadius: { edges: { node: {stop: WithDigitransitRoutes<DigitransitStop> } }[] } } }
+    return await response.json() as { data: T }
 }
 
 

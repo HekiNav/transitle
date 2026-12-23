@@ -1,4 +1,4 @@
-import { HTMLProps, PropsWithChildren, ReactNode } from "react";
+import type { HTMLProps, ReactNode } from "react";
 
 export default function Input(props: HTMLProps<HTMLInputElement> & { id: string, label?: ReactNode }) {
     const { children, className, label, ...otherProps } = props

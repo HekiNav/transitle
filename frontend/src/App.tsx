@@ -1,12 +1,11 @@
-import { Suspense, use, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { Suspense, use, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as GeoJSON from 'geojson'
 import Map, { Layer, Source, type MapRef } from '@vis.gl/react-maplibre'
 import "maplibre-gl/dist/maplibre-gl.css"
-import { GeoJSONSource, LngLat, LngLatBounds, setWorkerUrl, type LngLatLike } from "maplibre-gl"
+import { LngLatBounds, MapMouseEvent, setWorkerUrl } from "maplibre-gl"
 import center from '@turf/center'
-import { getNearbyStops, getRouteColor, type DigitransitRoute, type DigitransitStop, type DigitransitTrip, type WithDigitransitRoutes } from './digitransit'
+import { getNearbyStops, getRouteColor, getStopDepartures, type DigitransitStop, type DigitransitTrip, type WithDigitransitRoutes } from './digitransit'
 import { cachePromise } from './cache'
-import { createPortal } from 'react-dom'
 
 const API_URL = "https://transitle-api.hekinav.dev"
 
@@ -45,7 +44,7 @@ const HOUR_WEIGHTS = [
 setWorkerUrl("/maplibre-gl-worker.js")
 
 function App() {
-  const [playedToday, setPlayedToday] = useState<boolean>(!!localStorage.getItem("played"))
+  const [playedToday, _setPlayedToday] = useState<boolean>(!!localStorage.getItem("played"))
   return (
     <main className="bg-white px-6 py-10 md:w-250 md:max-w-8/10 mx-auto shadow-lg overflow-y-scroll">
       <section className="flex flex-col gap-8 px-4 md:px-12">
@@ -100,7 +99,7 @@ const EMPTY: GeoJSON.FeatureCollection = { features: [], type: "FeatureCollectio
 function Play() {
   const data: GeoJSON.FeatureCollection = use(pointsPromise)
   if (data.features.length != 2) return ""
-  const time = getTimeOfDay()
+  const time = useMemo(getTimeOfDay, [])
 
   const centers = data.features.map(f => center(f.geometry).geometry.coordinates as [number, number])
 
@@ -144,7 +143,7 @@ function Play() {
   return <>
     <h1 className='text-2xl font-medium text-80'>Find a route from <span className="text-blue">{data.features[0].properties?.name}</span> to <span className="text-blue">{data.features[1].properties?.name}</span> at <span className="text-blue">{time.hour}:{time.minutes.toString().padStart(2, "0")}</span></h1>
     {mapLoaded && <Suspense fallback={"Loading"}>
-      {!lastLeg.to && lastLeg.from.type == "generic" && <NearbyStops lastLeg={lastLeg} map={map} setMapData={setMapData}></NearbyStops>}
+      {!lastLeg.to && lastLeg.from.type == "generic" && <NearbyStops setLastLeg={(l) => setLegs([...legs.slice(0,-1), l])} lastLeg={lastLeg} map={map} setMapData={setMapData}></NearbyStops>}
     </Suspense>}
     <Map
       ref={map}
@@ -228,11 +227,12 @@ function Play() {
 export interface LocationThingyProps {
   map: RefObject<MapRef | null>,
   setMapData: (f: GeoJSON.FeatureCollection) => void
-  lastLeg: AnyLeg
+  lastLeg: AnyLeg,
+  setLastLeg: (l: AnyLeg) => void
 }
 const cachedNearbyStops = cachePromise(getNearbyStops)
 
-function NearbyStops({ lastLeg, map, setMapData }: LocationThingyProps) {
+function NearbyStops({ lastLeg, map, setMapData, setLastLeg }: LocationThingyProps) {
   const nearbyStops = use(cachedNearbyStops(lastLeg.from))
 
   const [selectedStop, setSelectedStop] = useState<{ stop: WithDigitransitRoutes<DigitransitStop>, pos: { x: number, y: number } } | null>()
@@ -255,17 +255,34 @@ function NearbyStops({ lastLeg, map, setMapData }: LocationThingyProps) {
       duration: 5000,
       zoom: 13.5
     })
-
-    map.current?.on("mousemove", (e) => {
-      const stop = nearbyStops.data.stopsByRadius.edges.map(s => s.node.stop).reduce<{ stop: WithDigitransitRoutes<DigitransitStop>, score: number } | null>((p, c) => {
-        const d = e.lngLat.distanceTo(LngLat.convert(c))
-        if (d < 50 && (p?.score || 51) > d) return { score: d, stop: c }
+    if (!map.current) return
+    function onMouseMove(e: MapMouseEvent & Object) {
+      const stop = getStop(e)
+      if (stop && stop?.stop.gtfsId == selectedStop?.stop.gtfsId) return
+      setSelectedStop(stop ? { stop: stop?.stop, pos: { x: e.originalEvent.clientX, y: e.originalEvent.clientY } } : null)
+    }
+    function getStop(e: MapMouseEvent) {
+      return nearbyStops.data.stopsByRadius.edges.map(s => s.node.stop).reduce<{ stop: WithDigitransitRoutes<DigitransitStop>; score: number } | null>((p, c) => {
+        const fpoint = map.current?.project(c)
+        if (!fpoint) return p
+        const d = fpoint.distSqr(e.point)
+        if (d < 100 && (!p || p.score > d)) return { score: d, stop: c }
         return p
       }, null)
-      console.log(stop)
-      setSelectedStop(stop ? { stop: stop?.stop, pos: { x: e.originalEvent.clientX, y: e.originalEvent.clientY } } : null)
-    })
-
+    }
+    function onClick(_: MapMouseEvent & Object) {
+      //const stop = getStop(e)
+      setLastLeg({
+        from: lastLeg.from,
+        start: lastLeg.start,
+      })
+    }
+    map.current?.on("mousemove", onMouseMove)
+    map.current?.on("click", onClick)
+    return () => {
+      map.current?.off("mousemove", onMouseMove)
+      map.current?.off("click", onClick)
+    }
   }, [nearbyStops])
 
 
@@ -278,13 +295,38 @@ function NearbyStops({ lastLeg, map, setMapData }: LocationThingyProps) {
       top: selectedStop.pos.y,
       left: selectedStop.pos.x + 20
     }}>
-      <h3 className='text-blue text-2xl font-medium'>{selectedStop.stop.name}</h3>
+      <h1 className='text-blue text-2xl font-medium'>{selectedStop.stop.name}</h1>
       <div className='flex gap-1 text-lg'>
         <span className='px-1 bg-10 font-narrow rounded' hidden={!selectedStop.stop.code}>{selectedStop.stop.code}</span>
         <span className='px-1 bg-10 font-narrow rounded' hidden={!selectedStop.stop.platformCode}>pl. {selectedStop.stop.platformCode}</span>
       </div>
+      <h2 className='text-blue text-xl font-medium'>Departures</h2>
+      <Suspense fallback="Loading departures">
+        <StopDepartures stopId={selectedStop.stop.gtfsId}></StopDepartures>
+      </Suspense>
     </div>}
   </>
+}
+const cachedStopDepartures = cachePromise(getStopDepartures)
+function StopDepartures({ stopId }: { stopId: string, time?: number }) {
+
+  const data = use(cachedStopDepartures(stopId))
+
+  console.log(data)
+  return <div className='flex flex-col gap-1'>
+    {
+      data.data.stop.stoptimesWithoutPatterns.map((d, i) =>
+        <div key={i} className={`p-1 w-full flex gap-2 rounded-lg ${i % 2 == 0 ? "bg-10" : "bg-white"}`}>
+          <div className='px-1 font-round font-medium text-white rounded' style={{ backgroundColor: getRouteColor(d.trip.route.type) }}>{d.trip.route.shortName}</div>
+          <div className='font-narrow'>{d.headsign}</div>
+          <div className='ml-auto pl-8'><DepartureTime realtime={d.realtime} time={d.serviceDay + (d.realtimeDeparture || d.scheduledDeparture)}></DepartureTime></div>
+        </div>
+      )
+    }
+    {
+      data.data.stop.stoptimesWithoutPatterns.length == 0 && <p>No departures</p>
+    }
+  </div>
 }
 
 const pointsPromise = getPoints()
@@ -298,6 +340,14 @@ function getTimeOfDay() {
   const random = Math.floor(Math.random() * total)
   const hour = HOUR_WEIGHTS.reduce((p, c, i) => p.index >= 0 ? p : p.total >= random ? { index: i, total: p.total } : { index: p.index, total: p.total + c }, { index: -1, total: 0 }).index
   return { hour: hour, minutes: Math.floor(Math.random() * 60) }
+}
+
+function DepartureTime({ time, realtime }: { time: number, realtime: boolean }) {
+  console.log(time)
+  const diff = time - (Date.now() / 1000)
+  if (diff < 600) return <span className={`${realtime ? "text-lime" : ""}`}>{Math.floor(diff / 60)} min</span>
+  const timeAsDate = new Date(time*1000)
+  return <span className={`${realtime ? "text-lime" : ""}`}>{timeAsDate.getHours()}:{timeAsDate.getMinutes().toString().padStart(2, "0")}</span>
 }
 
 export default App

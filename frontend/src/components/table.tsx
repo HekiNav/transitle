@@ -1,7 +1,7 @@
 "use client"
 import { faCaretDown, faCaretUp } from "@fortawesome/free-solid-svg-icons"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
-import { ReactNode, useState } from "react"
+import { type ReactNode, useState } from "react"
 
 export interface HeaderCell { content: ReactNode, sortable?: boolean }
 
