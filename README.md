@@ -2,6 +2,8 @@
 
 Like [travle](https://travle.earth/), but for public transport. Made with Vite+React
 
+![screenshot](screenshot.png)
+
 Currently very WIP, more updates coming soon
 
 ## Repo structure
