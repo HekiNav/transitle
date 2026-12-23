@@ -1,8 +1,8 @@
 # Transitle
 
-Like travle, but for public transport. Made with Vite+React
+Like [travle](https://travle.earth/), but for public transport. Made with Vite+React
 
-Very WIP
+Currently very WIP, more updates coming soon
 
 ## Repo structure
 
@@ -16,14 +16,15 @@ You are given two random points of interest and have to find a route between the
 
 ### Frontend
 
-1. `pnpm install`
-2. `pnpm run dev`
+1. Install dependencies `pnpm install`
+2. Run dev server `pnpm run dev`
 
 #### Deploying to Cloudflare workers
 
-3. `pnpm run build`
-4. `pnpm run preview`
-5. `pnpm run deploy`
+3. Build and check types `pnpm run build`
+3. Lint `pnpm run lint`
+4. Preview build `pnpm run preview`
+5. Deploy to Cloudflare workers `pnpm run deploy`
 
 ### Backend
 
@@ -32,5 +33,5 @@ You are given two random points of interest and have to find a route between the
 
 #### Production
 
-1. Build `docker build -t transitle-backend .`
-2. Run `docker run -d -p 3030:3030 --name transitle-backend-container transitle-backend`
+1. Build docker image `docker build -t transitle-backend .`
+2. Run docker image `docker run -d -p 3030:3030 --name transitle-backend-container transitle-backend`
